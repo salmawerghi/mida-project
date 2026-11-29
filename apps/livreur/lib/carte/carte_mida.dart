@@ -6,8 +6,8 @@ import '../dependances.dart';
 import '../theme.dart';
 import 'geo.dart';
 
-/// Fond de carte : OpenStreetMap, style « Voyager » de CARTO (gratuit, sans clé).
-const urlTuiles = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+/// Fond de carte : OpenStreetMap (gratuit, sans clé ; CARTO demande désormais une clé).
+const urlTuiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /// Couche des tuiles (absente dans les tests : pas de réseau).
 List<Widget> couchesFond(BuildContext context) {
@@ -15,14 +15,14 @@ List<Widget> couchesFond(BuildContext context) {
   return [
     TileLayer(
       urlTemplate: urlTuiles,
-      subdomains: const ['a', 'b', 'c', 'd'],
-      userAgentPackageName: 'tn.mida',
+      // OpenStreetMap demande d'identifier l'application qui télécharge les tuiles.
+      userAgentPackageName: 'tn.mida.mida_livreur',
       maxZoom: 19,
     ),
   ];
 }
 
-const attribution = SimpleAttributionWidget(source: Text('OpenStreetMap · CARTO'));
+const attribution = SimpleAttributionWidget(source: Text('© OpenStreetMap'));
 
 enum TypeRepere {
   livreur(Icons.delivery_dining_rounded, Couleurs.bleu, 'Livreur'),

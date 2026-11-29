@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../auth/erreurs.dart';
+import '../carte/carte_mida.dart';
+import '../carte/geo.dart';
 import '../dependances.dart';
 import '../donnees/format.dart';
 import '../donnees/modeles.dart';
@@ -166,6 +168,10 @@ class _SuiviPageState extends State<SuiviPage> {
                     _Annulation(commande: c)
                   else
                     _Etapes(commande: c),
+                  if (c.livreurEnRoute) ...[
+                    const SizedBox(height: 16),
+                    SuiviLivreur(commande: c, maintenant: DateTime.now()),
+                  ],
                   if (c.etat == EtatCommande.livree) ...[
                     const SizedBox(height: 16),
                     _Avis(commande: c, surNoter: () => _noter(c)),
@@ -206,6 +212,80 @@ class _SuiviPageState extends State<SuiviPage> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// Position du livreur pendant la course (US46) : carte, distance et heure
+/// d'arrivée estimée. La position n'est connue que pendant la course.
+class SuiviLivreur extends StatelessWidget {
+  const SuiviLivreur({super.key, required this.commande, required this.maintenant});
+  final CommandeClient commande;
+  final DateTime maintenant;
+
+  /// Au-delà, la position est signalée comme ancienne (téléphone du livreur sans réseau…).
+  static const fraicheur = Duration(minutes: 2);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = commande;
+    final textes = Theme.of(context).textTheme;
+    final livreur = c.livreurNom == null ? 'Votre livreur' : c.livreurNom!.trim().split(RegExp(r'\s+')).first;
+    final position = c.positionLivreur;
+    final versClient = c.versLeClient;
+    final destination = versClient ? c.point : c.restaurantPoint;
+
+    final String titre;
+    String? detail;
+    if (position == null) {
+      titre = versClient ? '$livreur est en route vers vous' : '$livreur va chercher votre commande';
+      detail = 'Sa position apparaîtra ici dès qu\'il la partagera.';
+    } else if (versClient && destination != null) {
+      final arrivee = maintenant.add(dureeEstimee(position, destination));
+      titre = '$livreur est à ${formaterDistance(distanceMetres(position, destination))}';
+      detail = 'Arrivée estimée vers ${formaterHeure(arrivee)}';
+    } else if (versClient) {
+      titre = '$livreur est en route vers vous';
+    } else {
+      titre = '$livreur se rend au restaurant';
+      if (destination != null) detail = 'À ${formaterDistance(distanceMetres(position, destination))} du restaurant';
+    }
+    final age = c.positionLe == null ? null : maintenant.difference(c.positionLe!);
+    final ancienne = position != null && age != null && age > fraicheur;
+
+    final reperes = [
+      if (position != null) Repere(position, TypeRepere.livreur),
+      if (!versClient && c.restaurantPoint != null) Repere(c.restaurantPoint!, TypeRepere.restaurant),
+      if (c.point != null) Repere(c.point!, TypeRepere.client),
+    ];
+    return _Carte(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Semantics(
+          liveRegion: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titre, style: textes.titleLarge),
+            if (detail != null) Text(detail, style: textes.bodyMedium),
+          ]),
+        ),
+        if (ancienne)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Dernière position reçue il y a ${formaterDuree(age)}',
+              style: const TextStyle(fontSize: 12, color: Couleurs.harissaFonce),
+            ),
+          ),
+        if (position != null) ...[
+          const SizedBox(height: 12),
+          CarteMida(
+            reperes: reperes,
+            hauteur: 210,
+            description: 'Carte : position de $livreur${c.point == null ? '' : ' et votre point de livraison'}',
+          ),
+          const SizedBox(height: 8),
+          LegendeCarte(types: [for (final r in reperes) r.type]),
+        ],
+      ]),
     );
   }
 }

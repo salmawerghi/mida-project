@@ -3,6 +3,9 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:latlong2/latlong.dart';
+
+import '../carte/geo.dart';
 import 'format.dart';
 
 /// Type de véhicule (type `type_vehicule` de la base).
@@ -139,7 +142,9 @@ class Course {
     required this.restaurantNom,
     required this.restaurantAdresse,
     this.restaurantTelephone,
+    this.restaurantPoint,
     required this.adresseClient,
+    this.clientPoint,
     this.clientNom,
     this.clientTelephone,
     required this.total,
@@ -163,6 +168,10 @@ class Course {
   final String? restaurantTelephone;
   final String adresseClient;
 
+  /// Positions sur la carte (US41) : `null` si le restaurant ou le client ne l'a pas indiquée.
+  final LatLng? restaurantPoint;
+  final LatLng? clientPoint;
+
   /// Connus une fois la course acceptée (règle d'accès des profils).
   final String? clientNom;
   final String? clientTelephone;
@@ -185,8 +194,8 @@ class Course {
 
   /// Colonnes lues : la livraison, sa commande, le restaurant, les plats, le paiement et le client.
   static const colonnes = 'id, etat, gain_livreur, livree_le, '
-      'commandes(numero, etat, adresse_livraison, total, remarque, '
-      'restaurants(nom, adresse, ville, telephone), lignes_commande(nom_plat, quantite), '
+      'commandes(numero, etat, adresse_livraison, latitude, longitude, total, remarque, '
+      'restaurants(nom, adresse, ville, telephone, latitude, longitude), lignes_commande(nom_plat, quantite), '
       'paiements(mode, etat), profiles(nom, telephone))';
 
   factory Course.depuis(Map<String, dynamic> l) {
@@ -205,7 +214,9 @@ class Course {
       restaurantNom: r['nom'] as String? ?? 'Restaurant',
       restaurantAdresse: [r['adresse'], if (ville != null && ville.isNotEmpty) ville].whereType<String>().join(', '),
       restaurantTelephone: r['telephone'] as String?,
+      restaurantPoint: pointDepuis(r['latitude'], r['longitude']),
       adresseClient: c['adresse_livraison'] as String? ?? '',
+      clientPoint: pointDepuis(c['latitude'], c['longitude']),
       clientNom: client?['nom'] as String?,
       clientTelephone: client?['telephone'] as String?,
       total: lireNombre(c['total'] ?? 0),

@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../auth/erreurs.dart';
@@ -40,6 +41,10 @@ abstract class ServiceLivreur {
 
   /// Note moyenne laissée par les clients (US38).
   Future<NoteLivreur> maNote();
+
+  /// Position du livreur pendant sa course (US46), vue par le client. Faux s'il
+  /// n'a pas de course en cours (rien n'est alors enregistré).
+  Future<bool> partagerPosition(LatLng position);
 }
 
 class ServiceLivreurSupabase implements ServiceLivreur {
@@ -174,5 +179,15 @@ class ServiceLivreurSupabase implements ServiceLivreur {
     // Les avis sont publics (US02) ; seules les notes de ce livreur sont lues.
     final lignes = await _client.from('avis').select('note').eq('livreur_id', _moi);
     return NoteLivreur.depuis(lignes);
+  }
+
+  @override
+  Future<bool> partagerPosition(LatLng position) async {
+    // Fonction de la base (migration US46) : seulement pendant une course acceptée ou récupérée.
+    final r = await _client.rpc('partager_position', params: {
+      'p_latitude': position.latitude,
+      'p_longitude': position.longitude,
+    });
+    return r == true;
   }
 }

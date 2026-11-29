@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mida_client/carte/service_carte.dart';
 import 'package:mida_client/dependances.dart';
 import 'package:mida_client/panier/panier.dart';
 import 'package:mida_client/theme.dart';
@@ -14,6 +15,7 @@ Future<void> ouvrirPage(
   FauxServiceMida? mida,
   FauxServiceAuth? auth,
   Panier? panier,
+  ServiceCarte? carte,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
@@ -22,6 +24,7 @@ Future<void> ouvrirPage(
     auth: auth ?? FauxServiceAuth(),
     mida: mida ?? FauxServiceMida(),
     panier: panier ?? Panier(),
+    carte: carte ?? const ServiceCarteAbsent(),
     child: MaterialApp(theme: construireTheme(policesGoogle: false), home: page),
   ));
   await tester.pumpAndSettle();

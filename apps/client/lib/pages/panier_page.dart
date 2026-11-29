@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/catalogue.dart';
 import '../widgets/composants.dart';
 import '../widgets/panier_widgets.dart';
+import 'choisir_point_page.dart';
 import 'connexion_requise_page.dart';
 import 'suivi_page.dart';
 
@@ -60,7 +61,10 @@ class _PanierPageState extends State<PanierPage> {
       if (!mounted) return;
       setState(() => _adresses = adresses);
       final principale = adresses.where((a) => a.parDefaut).firstOrNull;
-      if (principale != null && _adresse.text.trim().isEmpty) _adresse.text = principale.texte;
+      if (principale != null && _adresse.text.trim().isEmpty) {
+        _adresse.text = principale.texte;
+        setState(() => d.panier.point = principale.point);
+      }
     } catch (_) {
       // les adresses sont un raccourci : le champ reste utilisable sans elles
     }
@@ -90,6 +94,7 @@ class _PanierPageState extends State<PanierPage> {
         lignes: panier.lignes,
         adresse: _adresse.text.trim(),
         remarque: _remarque.text.trim().isEmpty ? null : _remarque.text.trim(),
+        point: panier.point,
       );
       panier.vider();
       if (!mounted) return;
@@ -162,7 +167,12 @@ class _PanierPageState extends State<PanierPage> {
                               label: Text(a.libelle),
                               tooltip: a.texte,
                               selected: _adresse.text.trim() == a.texte,
-                              onSelected: _enCours ? null : (_) => setState(() => _adresse.text = a.texte),
+                              onSelected: _enCours
+                                  ? null
+                                  : (_) => setState(() {
+                                        _adresse.text = a.texte;
+                                        panier.point = a.point;
+                                      }),
                             ),
                         ]),
                         const SizedBox(height: 10),
@@ -181,6 +191,12 @@ class _PanierPageState extends State<PanierPage> {
                           counterText: '',
                         ),
                         validator: (v) => (v ?? '').trim().isEmpty ? 'Indiquez l\'adresse de livraison.' : null,
+                      ),
+                      const SizedBox(height: 10),
+                      ChampPointLivraison(
+                        point: panier.point,
+                        actif: !_enCours,
+                        surChangement: (p) => setState(() => panier.point = p),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(

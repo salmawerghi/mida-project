@@ -1733,3 +1733,36 @@ textarea.saisie {
   font-size: 13px;
   pointer-events: none;
 }
+
+/* ---------- Position du restaurant (US41) ---------- */
+.position-restaurant {
+  border: 1px solid var(--bordure);
+  border-radius: 16px;
+  padding: 14px 16px 16px;
+  margin: 0;
+}
+.position-restaurant legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 6px;
+}
+.position-restaurant p {
+  margin: 0;
+  font-size: 14px;
+}
+.position-saisie {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.position-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+@media (max-width: 480px) {
+  .position-saisie {
+    grid-template-columns: 1fr;
+  }
+}

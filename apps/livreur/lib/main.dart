@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/service_auth.dart';
+import 'carte/service_carte.dart';
 import 'config.dart';
 import 'dependances.dart';
 import 'donnees/modeles.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
     auth: ServiceAuthSupabase(client, avantDeconnexion: push.oublierAppareil),
     livreur: ServiceLivreurSupabase(client),
     choisirDocument: choisirPhoto,
+    carte: ServiceCarteReel(),
   ));
 }
 
@@ -42,11 +44,13 @@ class AppLivreur extends StatelessWidget {
     required this.auth,
     required this.livreur,
     required this.choisirDocument,
+    this.carte = const ServiceCarteAbsent(),
     this.theme,
   });
   final ServiceAuth auth;
   final ServiceLivreur livreur;
   final ChoisirDocument choisirDocument;
+  final ServiceCarte carte;
   final ThemeData? theme;
 
   @override
@@ -55,6 +59,7 @@ class AppLivreur extends StatelessWidget {
       auth: auth,
       livreur: livreur,
       choisirDocument: choisirDocument,
+      carte: carte,
       child: MaterialApp(
         title: 'Mida Livreur',
         debugShowCheckedModeBanner: false,

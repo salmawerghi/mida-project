@@ -2,8 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../auth/erreurs.dart';
+import '../carte/carte_mida.dart';
+import '../carte/geo.dart';
+import '../carte/partage_position.dart';
+import '../carte/service_carte.dart';
 import '../dependances.dart';
 import '../donnees/format.dart';
 import '../donnees/modeles.dart';
@@ -14,6 +19,7 @@ import '../widgets/composants.dart';
 /// Course acceptée (maquettes « Livreur · Vers le restaurant » et « Course en
 /// cours », US28) : 1. récupérer la commande quand elle est prête, 2. la remettre
 /// au client (et encaisser les espèces, le cas échéant).
+/// Carte et itinéraire (US41) ; position partagée avec le client pendant la course (US46).
 class CoursePage extends StatefulWidget {
   const CoursePage({super.key, required this.courseId});
   final String courseId;
@@ -31,6 +37,19 @@ class _CoursePageState extends State<CoursePage> {
   void Function()? _desabonner;
   Timer? _attente;
 
+  // Position du livreur (US41, US46)
+  StreamSubscription<LatLng>? _suivi;
+  LatLng? _position;
+  bool _localisationIndisponible = false;
+  LatLng? _dernierEnvoi;
+  DateTime? _envoyeLe;
+  Timer? _rappelPosition;
+
+  // Itinéraire affiché et ce qui l'a produit (recalculé si l'étape change ou si le livreur s'éloigne)
+  Itineraire? _itineraire;
+  String? _cleItineraire;
+  LatLng? _origineItineraire;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -47,7 +66,102 @@ class _CoursePageState extends State<CoursePage> {
   void dispose() {
     _attente?.cancel();
     _desabonner?.call();
+    _arreterSuivi();
     super.dispose();
+  }
+
+  bool _enCoursDeCourse(Course c) => c.etat == EtatCourse.acceptee || c.etat == EtatCourse.recuperee;
+
+  void _demarrerSuivi() {
+    if (_suivi != null) return;
+    final carte = Dependances.of(context).carte;
+    _localisationIndisponible = false;
+    _suivi = carte.suivrePosition().listen(
+      _nouvellePosition,
+      onDone: () {
+        _suivi = null;
+        if (mounted && _position == null) setState(() => _localisationIndisponible = true);
+      },
+    );
+    // Livreur à l'arrêt (aucune nouvelle position) : la dernière est renvoyée chaque minute.
+    _rappelPosition ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      final p = _position;
+      if (p != null) _partager(p);
+    });
+  }
+
+  void _arreterSuivi() {
+    _suivi?.cancel();
+    _suivi = null;
+    _rappelPosition?.cancel();
+    _rappelPosition = null;
+  }
+
+  void _relancerSuivi() {
+    _arreterSuivi();
+    setState(() => _localisationIndisponible = false);
+    _demarrerSuivi();
+  }
+
+  void _nouvellePosition(LatLng p) {
+    if (!mounted) return;
+    setState(() {
+      _position = p;
+      _localisationIndisponible = false;
+    });
+    _partager(p);
+    _majItineraire();
+  }
+
+  void _partager(LatLng p) {
+    final c = _course;
+    if (c == null || !_enCoursDeCourse(c)) return;
+    final maintenant = DateTime.now();
+    if (!doitPartager(position: p, dernierEnvoi: _dernierEnvoi, envoyeLe: _envoyeLe, maintenant: maintenant)) return;
+    _dernierEnvoi = p;
+    _envoyeLe = maintenant;
+    // Un envoi manqué (réseau) n'empêche pas la course : le suivant le remplacera.
+    Dependances.of(context).livreur.partagerPosition(p).catchError((_) => false);
+  }
+
+  /// Étapes du trajet : (position du livreur →) restaurant → client à l'étape 1 ; → client à l'étape 2.
+  List<LatLng> _pointsTrajet(Course c) => [
+        ?_position,
+        if (c.etat == EtatCourse.acceptee) ?c.restaurantPoint,
+        ?c.clientPoint,
+      ];
+
+  void _majItineraire() {
+    final c = _course;
+    if (c == null || !_enCoursDeCourse(c)) return;
+    final points = _pointsTrajet(c);
+    final cle = '${c.etat.code}|${_position != null}|${points.length}';
+    final origine = _position;
+    final eloigne =
+        origine != null && _origineItineraire != null && distanceMetres(origine, _origineItineraire!) > 300;
+    if (cle == _cleItineraire && !eloigne) return;
+    _cleItineraire = cle;
+    _origineItineraire = origine;
+    if (points.length < 2) {
+      setState(() => _itineraire = null);
+      return;
+    }
+    Dependances.of(context).carte.itineraire(points).then((it) {
+      if (mounted && _cleItineraire == cle) setState(() => _itineraire = it);
+    });
+  }
+
+  Future<void> _naviguer(Course c) async {
+    final etape1 = c.etat == EtatCourse.acceptee;
+    final ok = await Dependances.of(context).carte.ouvrirNavigation(
+      destination: etape1 ? c.restaurantPoint : c.clientPoint,
+      adresse: etape1 ? c.restaurantAdresse : c.adresseClient,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossible d\'ouvrir la navigation sur ce téléphone.')),
+      );
+    }
   }
 
   Future<void> _charger() async {
@@ -59,6 +173,12 @@ class _CoursePageState extends State<CoursePage> {
           _course = c;
           _erreurChargement = null;
         });
+        if (_enCoursDeCourse(c)) {
+          _demarrerSuivi();
+          _majItineraire();
+        } else {
+          _arreterSuivi();
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _erreurChargement = messageErreur(e));
@@ -118,6 +238,10 @@ class _CoursePageState extends State<CoursePage> {
                 children: [
                   _Etapes(recuperee: c.etat != EtatCourse.acceptee),
                   const SizedBox(height: 16),
+                  if (_enCoursDeCourse(c)) ...[
+                    _carte(c, textes),
+                    const SizedBox(height: 16),
+                  ],
                   if (c.etat == EtatCourse.acceptee) ..._recuperation(c, textes, livreur)
                   else if (c.etat == EtatCourse.recuperee) ..._remise(c, textes, livreur)
                   else
@@ -127,6 +251,77 @@ class _CoursePageState extends State<CoursePage> {
               ),
             ),
     );
+  }
+
+  /// Carte de l'étape en cours (US41) : repères, trajet, distance et accès à la navigation.
+  Widget _carte(Course c, TextTheme textes) {
+    final etape1 = c.etat == EtatCourse.acceptee;
+    final destination = etape1 ? c.restaurantPoint : c.clientPoint;
+    final position = _position;
+    final reperes = [
+      if (position != null) Repere(position, TypeRepere.livreur),
+      if (etape1 && c.restaurantPoint != null) Repere(c.restaurantPoint!, TypeRepere.restaurant),
+      if (c.clientPoint != null) Repere(c.clientPoint!, TypeRepere.client),
+    ];
+    final vers = etape1 ? 'Restaurant' : 'Client';
+    final etape = _itineraire?.etapes.firstOrNull;
+    final String resume;
+    if (position != null && destination != null && etape != null) {
+      resume = '$vers à ${formaterDistance(etape.metres)} · environ ${formaterDuree(etape.duree)}';
+    } else if (position != null && destination != null) {
+      resume = '$vers à ${formaterDistance(distanceMetres(position, destination))} à vol d\'oiseau';
+    } else if (destination == null) {
+      resume = etape1
+          ? 'Le restaurant n\'a pas indiqué sa position : suivez son adresse.'
+          : 'Le client n\'a pas placé son point sur la carte : suivez son adresse.';
+    } else {
+      resume = _localisationIndisponible ? 'Votre position n\'est pas disponible.' : 'Recherche de votre position…';
+    }
+    return _Carte(children: [
+      if (reperes.isNotEmpty) ...[
+        CarteMida(
+          reperes: reperes,
+          trace: _itineraire?.trace ?? const [],
+          description: 'Carte du trajet vers ${etape1 ? 'le restaurant' : 'le client'}',
+        ),
+        const SizedBox(height: 8),
+        LegendeCarte(types: [for (final r in reperes) r.type]),
+        const SizedBox(height: 10),
+      ],
+      Semantics(
+        liveRegion: true,
+        child: Text(resume, style: const TextStyle(fontWeight: FontWeight.w700, color: Couleurs.nuit)),
+      ),
+      if (_localisationIndisponible) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Activez la localisation pour voir votre trajet et le partager avec le client.',
+          style: textes.bodyMedium?.copyWith(fontSize: 13),
+        ),
+        TextButton.icon(
+          onPressed: _relancerSuivi,
+          icon: const Icon(Icons.my_location_rounded),
+          label: const Text('Activer la localisation'),
+        ),
+      ] else if (position != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Votre position est partagée avec le client jusqu\'à la livraison.',
+          style: textes.bodyMedium?.copyWith(fontSize: 12),
+        ),
+      ],
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: () => _naviguer(c),
+        icon: const Icon(Icons.navigation_rounded),
+        label: Text(etape1 ? 'Itinéraire vers le restaurant' : 'Itinéraire vers le client'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Couleurs.bleu,
+          side: const BorderSide(color: Couleurs.bleu, width: 2),
+          minimumSize: const Size.fromHeight(46),
+        ),
+      ),
+    ]);
   }
 
   /// Étape 1 : au restaurant.

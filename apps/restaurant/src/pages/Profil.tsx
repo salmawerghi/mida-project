@@ -16,6 +16,7 @@ import Cadre from '../Cadre'
 import { Bouton, Champ, Chargement, MessageErreur, MessageInfo, SaisieTelephone } from '../composants'
 import { fermeApresMinuit, nomJour, validerHoraire, type Horaire } from '../profil/horaires'
 import { verifierImage } from '../profil/image'
+import { lienCarte, lirePosition, textePosition } from '../profil/position'
 
 interface Saisie {
   nom: string
@@ -24,9 +25,11 @@ interface Saisie {
   adresse: string
   ville: string
   description: string
+  latitude: string
+  longitude: string
 }
 
-type ErreursSaisie = Partial<Record<'nom' | 'telephone' | 'adresse' | 'ville', string | null>>
+type ErreursSaisie = Partial<Record<'nom' | 'telephone' | 'adresse' | 'ville' | 'position', string | null>>
 
 const pastilles: Record<EtatRestaurant, { classe: string; libelle: string }> = {
   actif: { classe: 'pastille-actif', libelle: 'Compte validé' },
@@ -53,6 +56,7 @@ export default function Profil({ compte }: { compte: Compte }) {
   const [confirmation, setConfirmation] = useState<string | null>(null)
 
   const [logoEnCours, setLogoEnCours] = useState(false)
+  const [localisation, setLocalisation] = useState<'recherche' | string | null>(null)
   const [erreurLogo, setErreurLogo] = useState<string | null>(null)
   const [confirmationLogo, setConfirmationLogo] = useState<string | null>(null)
 
@@ -68,6 +72,7 @@ export default function Profil({ compte }: { compte: Compte }) {
         adresse: donnees.profil.adresse,
         ville: donnees.profil.ville,
         description: donnees.profil.description,
+        ...textePosition(donnees.profil.position),
       })
       setHoraires(donnees.horaires)
       setHorairesEnregistres(donnees.horairesEnregistres)
@@ -125,6 +130,8 @@ export default function Profil({ compte }: { compte: Compte }) {
       adresse: validerAdresse(saisie.adresse),
       ville: validerVille(saisie.ville),
     }
+    const position = lirePosition(saisie.latitude, saisie.longitude)
+    if ('erreur' in position) trouvees.position = position.erreur
     const trouveesHoraires: Record<number, string> = {}
     for (const h of horaires) {
       const message = validerHoraire(h)
@@ -148,10 +155,11 @@ export default function Profil({ compte }: { compte: Compte }) {
           adresse: saisie.adresse,
           ville: saisie.ville,
           description: saisie.description,
+          position: 'position' in position ? position.position : undefined,
         },
         horaires,
       )
-      setProfil({ ...profil, nom: saisie.nom.trim() })
+      setProfil({ ...profil, nom: saisie.nom.trim(), position: 'position' in position ? position.position : profil.position })
       setHorairesEnregistres(true)
       setConfirmation(
         profil.etat === 'actif'
@@ -165,6 +173,25 @@ export default function Profil({ compte }: { compte: Compte }) {
     } finally {
       setEnCours(false)
     }
+  }
+
+  /** « Utiliser ma position » : à faire depuis le restaurant (ordinateur ou téléphone sur place). */
+  function maPosition() {
+    if (!navigator.geolocation) {
+      setLocalisation('Ce navigateur ne donne pas sa position : saisissez-la à la main.')
+      return
+    }
+    setLocalisation('recherche')
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setSaisie((s) => (s ? { ...s, ...textePosition({ latitude: p.coords.latitude, longitude: p.coords.longitude }) } : s))
+        setErreurs((e) => ({ ...e, position: null }))
+        setConfirmation(null)
+        setLocalisation(null)
+      },
+      () => setLocalisation('Position refusée ou indisponible : autorisez la localisation, ou saisissez-la à la main.'),
+      { enableHighAccuracy: true, timeout: 15000 },
+    )
   }
 
   async function choisirLogo(e: ChangeEvent<HTMLInputElement>) {
@@ -281,6 +308,41 @@ export default function Profil({ compte }: { compte: Compte }) {
                 </select>
               )}
             />
+            <fieldset className="champ position-restaurant" aria-describedby="aide-position">
+              <legend>
+                Position sur la carte <span className="champ-facultatif">(conseillée)</span>
+              </legend>
+              <p id="aide-position" className="texte-doux">
+                Les livreurs sont guidés jusqu'à votre porte. Depuis le restaurant, cliquez sur « Utiliser ma position », ou
+                collez les coordonnées copiées sur une carte.
+              </p>
+              <div className="position-saisie">
+                <Champ
+                  etiquette="Latitude"
+                  erreur={erreurs.position}
+                  enfant={(p) => (
+                    <input {...p} className="saisie" inputMode="decimal" placeholder="36.87820" value={saisie.latitude} onChange={changer('latitude')} />
+                  )}
+                />
+                <Champ
+                  etiquette="Longitude"
+                  enfant={(p) => (
+                    <input {...p} className="saisie" inputMode="decimal" placeholder="10.32470" value={saisie.longitude} onChange={changer('longitude')} />
+                  )}
+                />
+              </div>
+              <div className="position-actions">
+                <Bouton type="button" variante="blanc" onClick={maPosition} enCours={localisation === 'recherche'}>
+                  Utiliser ma position
+                </Bouton>
+                {profil.position && (
+                  <a href={lienCarte(profil.position)} target="_blank" rel="noreferrer">
+                    Voir la position enregistrée sur la carte
+                  </a>
+                )}
+              </div>
+              {localisation && localisation !== 'recherche' && <MessageErreur>{localisation}</MessageErreur>}
+            </fieldset>
             <Champ
               etiquette="Téléphone"
               erreur={erreurs.telephone}

@@ -1,6 +1,9 @@
 /// Données affichées par l'appli client (catalogue, menus, commandes).
 library;
 
+import 'package:latlong2/latlong.dart';
+
+import '../carte/geo.dart';
 import 'format.dart';
 
 /// Catégorie de restaurants (« Couscous et tajines »…), gérée par l'administrateur.
@@ -215,6 +218,11 @@ class CommandeClient {
     this.paiementMode = 'especes',
     this.paiementEtat = 'en_attente',
     this.livreurNom,
+    this.point,
+    this.restaurantPoint,
+    this.etatLivraison,
+    this.positionLivreur,
+    this.positionLe,
     this.noteRestaurant,
     this.noteLivreur,
     this.reclamation,
@@ -241,6 +249,23 @@ class CommandeClient {
 
   /// Prénom et nom du livreur de la commande (`null` sans livreur).
   final String? livreurNom;
+
+  /// Point de livraison placé sur la carte par le client, et position du restaurant (US41, US46).
+  final LatLng? point;
+  final LatLng? restaurantPoint;
+
+  /// État de la course (« proposee », « acceptee », « recuperee »…), `null` avant.
+  final String? etatLivraison;
+
+  /// Dernière position partagée par le livreur pendant la course (US46), et son heure.
+  final LatLng? positionLivreur;
+  final DateTime? positionLe;
+
+  /// Un livreur a pris la commande et ne l'a pas encore remise : sa position peut être suivie.
+  bool get livreurEnRoute => etatLivraison == 'acceptee' || etatLivraison == 'recuperee';
+
+  /// Le livreur a récupéré la commande et vient chez le client.
+  bool get versLeClient => etatLivraison == 'recuperee';
 
   /// Notes déjà données par le client (US38), `null` tant qu'il n'a pas noté.
   final int? noteRestaurant;
@@ -269,8 +294,9 @@ class CommandeClient {
   /// Colonnes lues par l'appli (avec le nom du restaurant, les lignes et le paiement).
   static const colonnes = 'id, numero, etat, adresse_livraison, sous_total, frais_livraison, total, remarque, '
       'motif_refus, created_at, acceptee_le, prete_le, livree_le, annulee_le, '
-      'restaurants(nom), lignes_commande(nom_plat, quantite, prix_unitaire), paiements(mode, etat), '
-      'livraisons(livreurs(profiles(nom))), avis(note, livreur_id), '
+      'latitude, longitude, restaurants(nom, latitude, longitude), lignes_commande(nom_plat, quantite, prix_unitaire), '
+      'paiements(mode, etat), '
+      'livraisons(etat, livreur_latitude, livreur_longitude, position_maj_le, livreurs(profiles(nom))), avis(note, livreur_id), '
       'reclamations(motif, etat, reponse, montant_rembourse, created_at)';
 
   factory CommandeClient.depuis(Map<String, dynamic> l) {
@@ -314,6 +340,11 @@ class CommandeClient {
       paiementMode: paiement?['mode'] as String? ?? 'especes',
       paiementEtat: paiement?['etat'] as String? ?? 'en_attente',
       livreurNom: profil?['nom'] as String?,
+      point: pointDepuis(l['latitude'], l['longitude']),
+      restaurantPoint: pointDepuis(restaurant?['latitude'], restaurant?['longitude']),
+      etatLivraison: livraison?['etat'] as String?,
+      positionLivreur: pointDepuis(livraison?['livreur_latitude'], livraison?['livreur_longitude']),
+      positionLe: date(livraison?['position_maj_le']),
       noteRestaurant: note(livreur: false),
       noteLivreur: note(livreur: true),
       reclamation: ReclamationClient.derniere(l['reclamations']),
@@ -397,6 +428,7 @@ class AdresseClient {
     required this.ville,
     this.complement,
     this.parDefaut = false,
+    this.point,
   });
 
   final String id;
@@ -406,10 +438,13 @@ class AdresseClient {
   final String? complement;
   final bool parDefaut;
 
+  /// Point placé sur la carte (US41), facultatif.
+  final LatLng? point;
+
   /// Texte copié dans la commande : « 12, rue du Jasmin, 2e étage, La Marsa ».
   String get texte => [rue, if (complement != null && complement!.isNotEmpty) complement!, ville].join(', ');
 
-  static const colonnes = 'id, libelle, rue, ville, complement, par_defaut';
+  static const colonnes = 'id, libelle, rue, ville, complement, par_defaut, latitude, longitude';
 
   factory AdresseClient.depuis(Map<String, dynamic> l) => AdresseClient(
         id: l['id'] as String,
@@ -418,6 +453,7 @@ class AdresseClient {
         ville: l['ville'] as String,
         complement: l['complement'] as String?,
         parDefaut: l['par_defaut'] as bool? ?? false,
+        point: pointDepuis(l['latitude'], l['longitude']),
       );
 }
 

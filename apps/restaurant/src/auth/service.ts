@@ -3,6 +3,7 @@
 import type { Commande, EvenementCommande } from '../commandes/commandes'
 import type { AvisClient, FiltresHistorique, PageHistorique } from '../historique/historique'
 import type { StatsRestaurant } from '../statistiques/statistiques'
+import type { Position } from '../profil/position'
 import type { CategorieMenu } from '../menu/categories'
 import type { InfosPlat, Plat } from '../menu/plats'
 import type { Horaire } from '../profil/horaires'
@@ -40,6 +41,8 @@ export interface InfosRestaurant {
   adresse: string
   ville: string
   description: string
+  /** Position sur la carte (US41) ; absente = inchangée, `null` = retirée. */
+  position?: Position | null
 }
 
 export interface Categorie {
@@ -59,6 +62,8 @@ export interface ProfilRestaurant {
   description: string
   logoUrl: string | null
   etat: EtatRestaurant
+  /** Position sur la carte (US41), `null` si elle n'est pas encore indiquée. */
+  position: Position | null
 }
 
 export interface ProfilEtHoraires {

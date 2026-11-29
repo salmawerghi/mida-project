@@ -29,6 +29,8 @@ Future<void> saisirAdresse(WidgetTester tester, String adresse) async {
 Future<void> commander(WidgetTester tester) async {
   final bouton = find.textContaining('Commander');
   await defilerJusqua(tester, bouton);
+  await tester.ensureVisible(bouton);
+  await tester.pumpAndSettle();
   await tester.tap(bouton);
   await tester.pumpAndSettle();
 }

@@ -2,6 +2,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- US23 : afficher les notifications push (Android 13 et plus) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- US41, US46 : position du téléphone (carte, suivi du livreur), appli ouverte seulement -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Mida Livreur"
         android:name="${applicationName}"
@@ -50,6 +53,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- US41 : ouvrir l'itinéraire dans Google Maps (ou le navigateur) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

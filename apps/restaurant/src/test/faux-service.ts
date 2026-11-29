@@ -281,6 +281,7 @@ export class FauxService implements ServiceRestaurant {
     description: 'Cuisine familiale de la médina.',
     logoUrl: null,
     etat: 'actif',
+    position: null,
   }
   horaires: Horaire[] = horairesParDefaut().map((h) => (h.jour === 1 ? { ...h, ferme: true } : h))
   horairesEnregistres = true

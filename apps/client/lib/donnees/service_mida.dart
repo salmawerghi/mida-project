@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../panier/panier.dart';
@@ -19,11 +20,13 @@ abstract class ServiceMida {
   Future<double> fraisLivraison();
 
   /// Passe la commande (US19, paiement en espèces). Le serveur recalcule tous les montants.
+  /// [point] : point de livraison placé sur la carte (US41), facultatif.
   Future<CommandePassee> passerCommande({
     required String restaurantId,
     required List<LignePanier> lignes,
     required String adresse,
     String? remarque,
+    LatLng? point,
   });
 
   /// Une commande du client connecté, avec son détail (US20).
@@ -60,6 +63,7 @@ abstract class ServiceMida {
     required String ville,
     String? complement,
     bool parDefaut = false,
+    LatLng? point,
   });
   Future<void> supprimerAdresse(String id);
   Future<void> definirAdresseParDefaut(String id);
@@ -130,6 +134,7 @@ class ServiceMidaSupabase implements ServiceMida {
     required List<LignePanier> lignes,
     required String adresse,
     String? remarque,
+    LatLng? point,
   }) async {
     // Fonction de la base (migration US19) : seuls les plats et les quantités sont envoyés.
     final r = await _client.rpc('passer_commande', params: {
@@ -139,6 +144,8 @@ class ServiceMidaSupabase implements ServiceMida {
       ],
       'p_adresse': adresse,
       'p_remarque': remarque,
+      if (point != null) 'p_latitude': point.latitude,
+      if (point != null) 'p_longitude': point.longitude,
     });
     return CommandePassee.depuis(Map<String, dynamic>.from(r as Map));
   }
@@ -189,6 +196,14 @@ class ServiceMidaSupabase implements ServiceMida {
           filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: id),
           callback: (_) => rappel(),
         )
+        // La course de la commande : livreur, puis sa position pendant la livraison (US46).
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'livraisons',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'commande_id', value: id),
+          callback: (_) => rappel(),
+        )
         .subscribe((statut, _) {
       if (statut == RealtimeSubscribeStatus.subscribed) rappel();
     });
@@ -234,6 +249,7 @@ class ServiceMidaSupabase implements ServiceMida {
     required String ville,
     String? complement,
     bool parDefaut = false,
+    LatLng? point,
   }) async {
     final id = _client.auth.currentUser!.id;
     // Une seule adresse principale par client (index unique) : l'ancienne est retirée d'abord.
@@ -245,6 +261,8 @@ class ServiceMidaSupabase implements ServiceMida {
       'ville': ville.trim(),
       'complement': (complement ?? '').trim().isEmpty ? null : complement!.trim(),
       'par_defaut': parDefaut,
+      'latitude': point?.latitude,
+      'longitude': point?.longitude,
     });
   }
 

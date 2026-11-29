@@ -132,6 +132,42 @@ describe('profil du restaurant', () => {
     expect(service.enregistrerProfil).not.toHaveBeenCalled()
   })
 
+  it('US41 · position sur la carte : collée depuis une carte, ou prise par le navigateur', async () => {
+    const u = userEvent.setup()
+    const service = new FauxService(valide)
+    ouvrir('/profil', service)
+
+    await u.type(await screen.findByLabelText('Latitude'), '36.8782, 10.3247')
+    await enregistrer(u)
+    expect(service.enregistrerProfil.mock.calls[0][1].position).toEqual({ latitude: 36.8782, longitude: 10.3247 })
+    expect(await screen.findByRole('link', { name: 'Voir la position enregistrée sur la carte' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('mlat=36.8782'),
+    )
+
+    // « Utiliser ma position » : la position du navigateur remplit les deux champs
+    const geolocation = {
+      getCurrentPosition: (ok: PositionCallback) =>
+        ok({ coords: { latitude: 36.85, longitude: 10.33 } } as GeolocationPosition),
+    }
+    Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true })
+    await u.click(screen.getByRole('button', { name: 'Utiliser ma position' }))
+    expect(screen.getByLabelText('Latitude')).toHaveValue('36.85000')
+    expect(screen.getByLabelText('Longitude')).toHaveValue('10.33000')
+  })
+
+  it('US41 · position incomplète ou inversée : message, rien n’est envoyé', async () => {
+    const u = userEvent.setup()
+    const service = new FauxService(valide)
+    ouvrir('/profil', service)
+
+    await u.type(await screen.findByLabelText('Latitude'), '10.3247')
+    await u.type(screen.getByLabelText('Longitude'), '36.8782')
+    await enregistrer(u)
+    expect(screen.getByText(/semblent inversées/)).toBeInTheDocument()
+    expect(service.enregistrerProfil).not.toHaveBeenCalled()
+  })
+
   it('refus de la base : message clair, la saisie est gardée', async () => {
     const u = userEvent.setup()
     const service = new FauxService(valide)

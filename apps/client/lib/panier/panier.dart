@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../donnees/modeles.dart';
 
@@ -34,6 +35,9 @@ class Panier extends ChangeNotifier {
   /// quitte le panier (pour se connecter, par exemple).
   String adresse = '';
   String remarque = '';
+
+  /// Point de livraison placé sur la carte (US41), facultatif.
+  LatLng? point;
 
   RestaurantCatalogue? get restaurant => _restaurant;
   List<LignePanier> get lignes => List.unmodifiable(_lignes);

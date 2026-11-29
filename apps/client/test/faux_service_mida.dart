@@ -1,3 +1,4 @@
+import 'package:latlong2/latlong.dart';
 import 'package:mida_client/donnees/modeles.dart';
 import 'package:mida_client/donnees/service_mida.dart';
 import 'package:mida_client/panier/panier.dart';
@@ -48,6 +49,7 @@ class FauxServiceMida implements ServiceMida {
     required List<LignePanier> lignes,
     required String adresse,
     String? remarque,
+    LatLng? point,
   }) async {
     if (erreurCommande != null) throw erreurCommande!;
     commandes.add({
@@ -55,6 +57,7 @@ class FauxServiceMida implements ServiceMida {
       'lignes': [for (final l in lignes) '${l.quantite} × ${l.plat.nom}'],
       'adresse': adresse,
       'remarque': remarque,
+      'point': ?point,
     });
     final sousTotal = lignes.fold(0.0, (s, l) => s + l.total);
     return CommandePassee(
@@ -145,6 +148,7 @@ class FauxServiceMida implements ServiceMida {
     required String ville,
     String? complement,
     bool parDefaut = false,
+    LatLng? point,
   }) async {
     if (parDefaut) adresses = [for (final a in adresses) _copieAdresse(a, false)];
     adresses = [
@@ -156,6 +160,7 @@ class FauxServiceMida implements ServiceMida {
         ville: ville,
         complement: complement,
         parDefaut: parDefaut,
+        point: point,
       ),
     ];
   }
@@ -168,7 +173,7 @@ class FauxServiceMida implements ServiceMida {
       adresses = [for (final a in adresses) _copieAdresse(a, a.id == id)];
 
   AdresseClient _copieAdresse(AdresseClient a, bool parDefaut) => AdresseClient(
-      id: a.id, libelle: a.libelle, rue: a.rue, ville: a.ville, complement: a.complement, parDefaut: parDefaut);
+      id: a.id, libelle: a.libelle, rue: a.rue, ville: a.ville, complement: a.complement, parDefaut: parDefaut, point: a.point);
 
   /// Problèmes signalés (US49) ; `erreurReclamation` est levée à la place si elle est fournie.
   final reclamations = <Map<String, Object?>>[];

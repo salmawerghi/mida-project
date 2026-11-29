@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- US23 : afficher les notifications push (Android 13 et plus) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- US41, US46 : position du téléphone (carte, suivi du livreur), appli ouverte seulement -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Mida"
         android:name="${applicationName}"

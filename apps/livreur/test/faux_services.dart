@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mida_livreur/auth/erreurs.dart';
 import 'package:mida_livreur/auth/service_auth.dart';
+import 'package:mida_livreur/carte/service_carte.dart';
 import 'package:mida_livreur/dependances.dart';
 import 'package:mida_livreur/donnees/modeles.dart';
 import 'package:mida_livreur/donnees/service_livreur.dart';
 import 'package:mida_livreur/theme.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Faux service de compte : enregistre les appels.
@@ -161,6 +163,15 @@ class FauxServiceLivreur implements ServiceLivreur {
   @override
   Future<NoteLivreur> maNote() async => note;
 
+  /// Positions envoyées au client (US46).
+  final positions = <LatLng>[];
+
+  @override
+  Future<bool> partagerPosition(LatLng position) async {
+    positions.add(position);
+    return true;
+  }
+
   /// Simule un changement venu de la base (temps réel).
   void simulerChangement(Course c) {
     courses[c.id] = c;
@@ -218,7 +229,9 @@ Course copie(Course c, {EtatCourse? etat, String? etatCommande, DateTime? livree
       restaurantNom: c.restaurantNom,
       restaurantAdresse: c.restaurantAdresse,
       restaurantTelephone: c.restaurantTelephone,
+      restaurantPoint: c.restaurantPoint,
       adresseClient: c.adresseClient,
+      clientPoint: c.clientPoint,
       clientNom: c.clientNom,
       clientTelephone: c.clientTelephone,
       total: c.total,
@@ -239,6 +252,7 @@ Future<void> ouvrirPage(
   FauxServiceAuth? auth,
   FauxServiceLivreur? livreur,
   ChoisirDocument? choisirDocument,
+  ServiceCarte? carte,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
@@ -247,6 +261,7 @@ Future<void> ouvrirPage(
     auth: auth ?? FauxServiceAuth(connecte: true),
     livreur: livreur ?? FauxServiceLivreur(),
     choisirDocument: choisirDocument ?? () async => null,
+    carte: carte ?? const ServiceCarteAbsent(),
     child: MaterialApp(theme: construireTheme(policesGoogle: false), home: page),
   ));
   await tester.pumpAndSettle();
@@ -260,6 +275,8 @@ Future<void> defilerJusqua(WidgetTester tester, Finder cible) async {
 
 /// Rend [cible] entièrement visible, puis la touche.
 Future<void> appuyer(WidgetTester tester, Finder cible) async {
+  // Liste construite à la demande : la cible peut être encore hors de l'écran.
+  if (cible.evaluate().isEmpty) await tester.scrollUntilVisible(cible, 200, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(cible);
   await tester.pumpAndSettle();
   await tester.tap(cible);

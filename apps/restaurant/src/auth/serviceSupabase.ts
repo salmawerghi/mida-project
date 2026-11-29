@@ -213,7 +213,7 @@ export class ServiceRestaurantSupabase implements ServiceRestaurant {
 
     const { data: r, error } = await this.client
       .from('restaurants')
-      .select('id, nom, categorie_id, telephone, adresse, ville, description, logo_url, etat')
+      .select('id, nom, categorie_id, telephone, adresse, ville, description, logo_url, etat, latitude, longitude')
       .eq('responsable_id', id)
       .maybeSingle()
     if (error) throw error
@@ -242,6 +242,7 @@ export class ServiceRestaurantSupabase implements ServiceRestaurant {
         description: r.description ?? '',
         logoUrl: r.logo_url,
         etat: r.etat,
+        position: r.latitude != null && r.longitude != null ? { latitude: r.latitude, longitude: r.longitude } : null,
       },
       horaires: completerHoraires(horaires),
       horairesEnregistres: horaires.length > 0,
@@ -259,6 +260,10 @@ export class ServiceRestaurantSupabase implements ServiceRestaurant {
         adresse: infos.adresse.trim(),
         ville: infos.ville,
         description: infos.description.trim() || null,
+        ...(infos.position !== undefined && {
+          latitude: infos.position?.latitude ?? null,
+          longitude: infos.position?.longitude ?? null,
+        }),
       })
       .eq('id', restaurantId)
       .select('id')

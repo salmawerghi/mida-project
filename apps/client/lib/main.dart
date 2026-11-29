@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/service_auth.dart';
+import 'carte/service_carte.dart';
 import 'config.dart';
 import 'dependances.dart';
 import 'donnees/service_mida.dart';
@@ -26,14 +27,17 @@ Future<void> main() async {
     auth: ServiceAuthSupabase(client, avantDeconnexion: push.oublierAppareil),
     mida: ServiceMidaSupabase(client),
     panier: Panier(),
+    carte: const ServiceCarteReel(),
   ));
 }
 
 class AppMida extends StatelessWidget {
-  const AppMida({super.key, required this.auth, required this.mida, required this.panier, this.theme});
+  const AppMida({super.key, required this.auth, required this.mida, required this.panier,
+      this.carte = const ServiceCarteAbsent(), this.theme});
   final ServiceAuth auth;
   final ServiceMida mida;
   final Panier panier;
+  final ServiceCarte carte;
   final ThemeData? theme;
 
   @override
@@ -44,6 +48,7 @@ class AppMida extends StatelessWidget {
       auth: auth,
       mida: mida,
       panier: panier,
+      carte: carte,
       child: MaterialApp(
         title: 'Mida',
         debugShowCheckedModeBanner: false,

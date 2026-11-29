@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../auth/erreurs.dart';
 import '../dependances.dart';
@@ -6,6 +7,7 @@ import '../donnees/modeles.dart';
 import '../theme.dart';
 import '../widgets/catalogue.dart';
 import '../widgets/composants.dart';
+import 'choisir_point_page.dart';
 
 /// Adresses de livraison enregistrées (US47) : l'adresse principale est
 /// proposée d'office dans le panier ; les autres en un toucher.
@@ -148,6 +150,15 @@ class _AdressesPageState extends State<AdressesPage> {
                             ],
                           ),
                           Text(a.texte, style: const TextStyle(color: Couleurs.texteDoux)),
+                          if (a.point != null)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Row(children: [
+                                Icon(Icons.where_to_vote_rounded, size: 16, color: Couleurs.succes),
+                                SizedBox(width: 4),
+                                Text('Point placé sur la carte', style: TextStyle(fontSize: 12, color: Couleurs.succes)),
+                              ]),
+                            ),
                           Wrap(
                             spacing: 4,
                             children: [
@@ -195,6 +206,7 @@ class _NouvelleAdressePageState extends State<NouvelleAdressePage> {
   final _complement = TextEditingController();
   final _ville = TextEditingController();
   late bool _parDefaut = widget.premiere;
+  LatLng? _point;
   bool _enCours = false;
   String? _erreur;
 
@@ -225,6 +237,7 @@ class _NouvelleAdressePageState extends State<NouvelleAdressePage> {
         ville: _ville.text,
         complement: _complement.text,
         parDefaut: _parDefaut,
+        point: _point,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -297,6 +310,12 @@ class _NouvelleAdressePageState extends State<NouvelleAdressePage> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Ville', hintText: 'La Marsa', counterText: ''),
                 validator: (v) => _obligatoire(v, 'Indiquez la ville.'),
+              ),
+              const SizedBox(height: 12),
+              ChampPointLivraison(
+                point: _point,
+                actif: !_enCours,
+                surChangement: (p) => setState(() => _point = p),
               ),
               const SizedBox(height: 8),
               CheckboxListTile(

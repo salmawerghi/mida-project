@@ -1792,3 +1792,69 @@ test('US47 · le client enregistre plusieurs adresses, en choisit une par défau
     assert.equal((await lignes(`select count(*)::int as n from public.adresses where client_id <> auth.uid()`))[0].n, 0);
   });
 });
+
+// =====================================================================
+// US41, US46 — cartes : point de livraison, position du livreur
+// =====================================================================
+const partager = (lat, lng) => requete(`select public.partager_position($1, $2) as ok`, [lat, lng]);
+const positionDe = async (commande) =>
+  (await lignes(`select livreur_latitude as lat, livreur_longitude as lng, position_maj_le is not null as datee
+                 from public.livraisons where commande_id = $1`, [commande]))[0];
+
+test('US41 · le point de livraison choisi sur la carte est gardé dans la commande', async () => {
+  await en('amine', async () => {
+    const { rows: [{ r }] } = await requete(`select public.passer_commande($1, $2::jsonb, $3, null, $4, $5) as r`,
+      [R_ZITOUNA, JSON.stringify([{ plat_id: P_AGNEAU, quantite: 1 }]), '12, rue du Jasmin, La Marsa', 36.8782, 10.3247]);
+    assert.deepEqual(await lignes(`select latitude, longitude from public.commandes where id = $1`, [r.id]),
+      [{ latitude: 36.8782, longitude: 10.3247 }]);
+    // sans point (anciennes versions de l'appli) : la commande passe quand même
+    const { rows: [{ r: r2 }] } = await passer([{ plat_id: P_AGNEAU, quantite: 1 }]);
+    assert.deepEqual(await lignes(`select latitude from public.commandes where id = $1`, [r2.id]), [{ latitude: null }]);
+    // une seule coordonnée, ou hors limites : refusé
+    for (const [lat, lng] of [[36.8, null], [null, 10.2], [95, 10.2], [36.8, 190]]) {
+      await assert.rejects(requete(`select public.passer_commande($1, $2::jsonb, 'x', null, $3, $4)`,
+        [R_ZITOUNA, JSON.stringify([{ plat_id: P_AGNEAU, quantite: 1 }]), lat, lng]), /Point de livraison invalide/);
+    }
+  });
+});
+
+test('US41 · le livreur lit la position du restaurant et du client de sa course', async () => {
+  await en('karim', async () => {
+    const [c] = await lignes(`select c.latitude as lat_client, c.longitude as lng_client, r.latitude as lat_resto
+      from public.livraisons l join public.commandes c on c.id = l.commande_id
+      join public.restaurants r on r.id = c.restaurant_id where l.id = $1`, [L_1046]);
+    assert.equal(c.lat_client, 36.8380);
+    assert.equal(c.lng_client, 10.2400);
+    assert.ok(c.lat_resto !== null, 'position du restaurant attendue');
+  });
+});
+
+test('US46 · le livreur partage sa position pendant la course ; seul le client de la commande la voit', async () => {
+  await en('karim', async () => {
+    assert.deepEqual((await partager(36.8401, 10.2311)).rows, [{ ok: true }]);
+    assert.deepEqual(await positionDe(C_1046), { lat: 36.8401, lng: 10.2311, datee: true });
+    await devenir('amine');                                           // le client de la commande
+    assert.deepEqual(await positionDe(C_1046), { lat: 36.8401, lng: 10.2311, datee: true });
+    await devenir('leila');                                           // une autre cliente
+    assert.equal(await positionDe(C_1046), undefined);
+    // personne ne modifie la position directement, pas même le client
+    await devenir('amine');
+    assert.equal(await nbModifiees(`update public.livraisons set livreur_latitude = 1 where commande_id = $1`, [C_1046]), 0);
+    await assert.rejects(partager(36.8, 10.2), /Seul un livreur validé/);
+  });
+});
+
+test('US46 · sans course en cours rien n\'est enregistré ; la position est effacée à la livraison', async () => {
+  await en('sami', async () => {
+    assert.deepEqual((await partager(36.81, 10.18)).rows, [{ ok: false }]);   // Sami n'a pas de course en cours
+    assert.equal((await lignes(`select count(*)::int as n from public.livraisons where livreur_latitude is not null`))[0].n, 0);
+    await assert.rejects(partager(91, 10.18), /Position invalide/);
+    await assert.rejects(partager(null, 10.18), /Position invalide/);
+  });
+  await en('karim', async () => {
+    await partager(36.8401, 10.2311);
+    await livrerCourse(L_1046);
+    await devenir('amine');
+    assert.deepEqual(await positionDe(C_1046), { lat: null, lng: null, datee: false });
+  });
+});
